@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دليل المصانع والأنشطة</title>
+<meta name="claude:search" content="تطبيق عربي لتسجيل المصانع والمطاعم والأنشطة باسمها ونوعها وتليفونها وإيميلها. تضيف وتبحث وتعدّل من الموبايل. A business directory app.">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#14213d;--mute:#5d6b85;--line:#d9e0ea;--brand:#1f4bff;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1524;--card:#18223a;--ink:#eef2ff;--mute:#9aa8c7;--line:#2b3858;--brand:#6d8bff;--on:#0e1524;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1524;--card:#18223a;--ink:#eef2ff;--mute:#9aa8c7;--line:#2b3858;--brand:#6d8bff;--on:#0e1524;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Alexandria,sans-serif;font-size:15px;line-height:1.6}
+main{max-width:560px;margin:auto;padding:20px 16px 110px}
+header{background:var(--brand);color:var(--on);border-radius:26px;padding:22px}
+h1{font-size:25px;font-weight:800}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;width:100%}
+button{cursor:pointer;width:auto;font-weight:600}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+#q{margin-top:14px;border:0}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:14px 2px}
+#chips button{border-radius:99px;padding:6px 15px;white-space:nowrap}
+#chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+article{background:var(--card);border-radius:20px;padding:16px;margin-bottom:10px}
+.top{display:flex;gap:12px;align-items:center}
+.av{width:46px;height:46px;border-radius:14px;background:var(--brand);color:var(--on);display:grid;place-items:center;font-weight:800;flex:none}
+h2{font-size:16px}small,.info{color:var(--mute)}.info{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts a,.acts button{font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)}
+#add{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--brand);color:var(--on);border:0;border-radius:99px;padding:14px 30px}
+dialog{width:min(560px,100%);max-width:100%;margin:auto auto 0;border:0;border-radius:26px 26px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+label{display:block;font-size:13px;margin-top:10px;font-weight:600}
+.save{background:var(--brand);color:var(--on);border:0;flex:1}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+#msg{color:var(--mute);font-size:13px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>دليل الأنشطة</h1><p id="count">الزرار مش هيشتغل هنا. افتح الملف من متصفح زي Chrome أو من لينك الموقع.</p><input id="q" type="search" placeholder="دوّر بالاسم أو الرقم أو المعلومات" aria-label="بحث"></header>
+<nav id="chips"></nav>
+<p id="msg" role="status"></p>
+<section id="list"></section>
+<div class="acts"><button id="bk">حفظ نسخة احتياطية</button></div>
+<label>استرجاع نسخة<input id="rs" type="file" accept=".json"></label>
+</main>
+<button id="add" disabled>+ إضافة نشاط</button>
+<dialog id="dlg">
+<h2 id="ttl"></h2>
+<label>اسم النشاط<input id="name"></label>
+<label>نوع النشاط<select id="type"></select></label>
+<label id="nw" hidden>اكتب نوع النشاط<input id="custom" placeholder="مثلاً: صيدلية"></label>
+<label>رقم التليفون<input id="phone" type="tel" dir="ltr"></label>
+<label>الجيميل<input id="mail" type="email" dir="ltr"></label>
+<label>معلومات عنه<textarea id="info" rows="3"></textarea></label>
+<p id="err" role="alert"></p>
+<div class="acts"><button class="save" id="save">حفظ</button><button id="close">إلغاء</button></div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),TYPES=['مصنع','مطعم','محل','شركة','أخرى'],KEY='daleel';
+let items=[],filter='الكل',editing=null,col=null,asking=null;
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const types=()=>[...new Set([...TYPES.slice(0,-1),...items.map(i=>i.type),'أخرى'])];
+const other=()=>{$('nw').hidden=$('type').value!=='أخرى'};
+function render(){
+  $('count').textContent='عندك '+items.length+' نشاط متسجل';
+  $('chips').replaceChildren(...['الكل',...types()].map(t=>{const b=el('button',t);b.setAttribute('aria-pressed',t===filter);b.onclick=()=>{filter=t;render()};return b}));
+  const q=$('q').value.trim().toLowerCase();
+  const rows=items.filter(i=>(filter==='الكل'||i.type===filter)&&[i.name,i.phone,i.mail,i.info].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.at-a.at);
+  $('list').replaceChildren(...rows.map(card));
+  if(!rows.length)$('list').append(el('p',items.length?'مفيش نتيجة. جرّب كلمة أو نوع تاني.':'لسه مفيش حاجة. دوس «إضافة نشاط» وسجّل أول مصنع.','empty'));
+}
+function card(i){
+  const a=el('article'),top=el('div','','top'),who=el('div'),acts=el('div','','acts');
+  who.append(el('h2',i.name),el('small',i.type));
+  top.append(el('span',[...i.name][0],'av'),who);a.append(top);
+  if(i.info)a.append(el('p',i.info,'info'));
+  const link=(label,href)=>{const l=el('a',label);l.href=href;l.target='_blank';l.dir='auto';acts.append(l)};
+  if(i.phone)link('اتصال '+i.phone,'tel:'+i.phone.replace(/[^\d+]/g,''));
+  if(i.mail)link('إيميل '+i.mail,'mailto:'+encodeURIComponent(i.mail).replace('%40','@'));
+  const ed=el('button','تعديل'),del=el('button',asking===i.id?'متأكد؟ امسح':'مسح');
+  ed.onclick=()=>open(i);
+  del.onclick=async()=>{if(asking!==i.id){asking=i.id;render();return}asking=null;await write(i.id,null)};
+  acts.append(ed,del);a.append(acts);return a;
+}
+function open(i){
+  editing=i?i.id:null;$('ttl').textContent=i?'تعديل النشاط':'نشاط جديد';$('err').textContent='';
+  for(const k of ['name','type','phone','mail','info'])$(k).value=i?i[k]:(k==='type'?TYPES[0]:'');
+  $('type').replaceChildren(...types().map(t=>el('option',t)));$('type').value=i?i.type:TYPES[0];$('custom').value='';other();
+  if(!i){try{const d=JSON.parse(localStorage.getItem(DR))||{};for(const k in d)$(k).value=d[k];other()}catch(e){}}
+  $('dlg').showModal();
+}
+async function write(id,data){
+  try{
+    if(col){const d=col.doc(id);data?await d.set(data):await d.delete()}
+    else{const next=items.filter(x=>x.id!==id);if(data)next.push({id,...data});localStorage.setItem(KEY,JSON.stringify(next))}
+    items=items.filter(x=>x.id!==id);if(data)items.push({id,...data});
+    $('msg').textContent='';render();return true;
+  }catch(e){$('msg').textContent=$('err').textContent='ما اتحفظش. جرّب تاني.';return false}
+}
+$('save').onclick=async()=>{
+  const data={at:Date.now()};
+  for(const k of ['name','type','phone','mail','info'])data[k]=$(k).value.trim();
+  if(data.type==='أخرى')data.type=$('custom').value.trim()||'أخرى';
+  if(!data.name){$('err').textContent='اكتب اسم النشاط الأول.';return}
+  $('save').disabled=true;
+  if(await write(editing||'b'+Date.now().toString(36),data)){if(!editing)try{localStorage.removeItem(DR)}catch(e){}$('dlg').close()}
+  $('save').disabled=false;
+};
+$('type').onchange=other;
+$('close').onclick=()=>$('dlg').close();
+$('add').onclick=()=>open();
+$('q').oninput=render;
+function local(){try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}$('add').disabled=false;render()}
+const DR='daleel-draft';
+$('dlg').oninput=()=>{if(editing)return;try{localStorage.setItem(DR,JSON.stringify(Object.fromEntries(['name','type','custom','phone','mail','info'].map(k=>[k,$(k).value]))))}catch(e){$('err').textContent='المتصفح مش سامح بالحفظ.'}};
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+local();
+$('bk').onclick=()=>{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));l.download='daleel-backup.json';l.click()};
+$('rs').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n)||!n.every(x=>x&&x.id&&x.name))throw 0;const m=new Map([...items,...n].map(x=>[x.id,x]));localStorage.setItem(KEY,JSON.stringify([...m.values()]));items=[...m.values()];render();$('msg').textContent='النسخة رجعت.'}catch(x){$('msg').textContent='الملف ده مش نسخة احتياطية سليمة.'}e.target.value=''};
+</script>
+</body>
+</html>
